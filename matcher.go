@@ -2,7 +2,7 @@ package main
 
 import "strings"
 
-func normalized(p string) string { return strings.ToLower(strings.ReplaceAll(p, `\${t}, `/`)) }
+func normalized(p string) string { return strings.ToLower(strings.ReplaceAll(p, "\\", "/")) }
 
 // Recognize only the actual script argument; never a later argument to another script.
 func claudeNodeArgs(args []string) bool {
