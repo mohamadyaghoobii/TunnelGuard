@@ -1,0 +1,50 @@
+name: Windows build and test
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -v ./...
+      - run: go vet ./...
+      - run: go build -trimpath -ldflags '-s -w' -o TunnelGuard.exe .
+      - run: ./TunnelGuard.exe --version
+      - name: Package Windows executable
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash TunnelGuard.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  TunnelGuard.exe" | Set-Content SHA256SUMS.txt
+          Compress-Archive -Path TunnelGuard.exe,START-STRICT.cmd,NETWORK-STATUS.cmd,UNLOCK-NETWORK.cmd,README.md,LICENSE,SECURITY.md,WINDOWS-VALIDATION.md,CHANGELOG.md,SHA256SUMS.txt -DestinationPath TunnelGuard-v2.0.0-beta.1-windows-amd64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TunnelGuard-windows-amd64
+          path: TunnelGuard-v2.0.0-beta.1-windows-amd64.zip
+  prerelease:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TunnelGuard-windows-amd64
+      - name: Publish beta once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view v2.0.0-beta.1 >/dev/null 2>&1; then
+            echo "Beta release already exists; not replacing its assets."
+          else
+            gh release create v2.0.0-beta.1 TunnelGuard-v2.0.0-beta.1-windows-amd64.zip --target "$GITHUB_SHA" --prerelease --title "TunnelGuard v2.0.0-beta.1" --notes "Experimental Windows x64 VPN packet lock and process watchdog. Live packet-level validation is pending. Read WINDOWS-VALIDATION.md before enabling strict mode."
+          fi
